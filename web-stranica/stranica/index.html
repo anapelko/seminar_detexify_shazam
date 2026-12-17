@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Što je zajedničko Detexifyju, Shazamu i sličnim
+servisima?</title>
+<meta name="author" content="Ana Pelko">
+<meta name="description" content="Seminarski rad: kako Detexify i Shazam prepoznaju crteže i pjesme bez treniranja modela — metoda najbližeg susjeda, dinamičko vremensko savijanje i spektrogram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']]},chtml:{scale:0.97}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+:root{
+  --tinta:#18203a; --blijedo:#5a6178; --papir:#ffffff; --podloga:#f2f4f8;
+  --indigo:#3a2e8c; --indigo-svijetlo:#e9e6f7; --jantar:#c9711f; --crta:#dde1ea;
+  --stupac:42rem;
+}
+*{box-sizing:border-box}
+html{font-size:18px;scroll-behavior:smooth;scroll-padding-top:1.5rem}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--papir);color:var(--tinta);
+  font-family:"Literata",Georgia,serif;font-optical-sizing:auto;line-height:1.7;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--indigo);text-underline-offset:.18em}
+a:focus-visible{outline:2px solid var(--jantar);outline-offset:2px;border-radius:2px}
+
+/* ---------- naslovni dio ---------- */
+.naslovnica{background:var(--podloga);border-bottom:1px solid var(--crta)}
+.naslovnica-unutra{max-width:72rem;margin:0 auto;padding:4.5rem 1.5rem 3.5rem;
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:3rem;align-items:center}
+.naslovnica h1{font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.12;font-weight:700;
+  letter-spacing:-.015em;margin:0 0 1.5rem;font-variation-settings:"opsz" 72}
+.podaci{margin:0;color:var(--blijedo);font-size:.95rem;line-height:1.6}
+.podaci strong{color:var(--tinta);font-weight:600}
+.kod-poveznica{display:inline-block;margin-top:1.4rem;padding:.45rem .9rem;border:1px solid var(--indigo);
+  border-radius:999px;font-size:.88rem;text-decoration:none;background:var(--papir)}
+.kod-poveznica:hover{background:var(--indigo);color:#fff}
+.motiv{width:100%;height:auto}
+.motiv .celija{fill:var(--indigo-svijetlo)}
+.motiv .vrh{fill:var(--indigo);stroke:var(--papir);stroke-width:2}
+.motiv .par{stroke:var(--jantar);stroke-width:1.6;opacity:.85}
+.motiv .potez{fill:none;stroke:var(--tinta);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.motiv .tocka{fill:var(--jantar)}
+@media (prefers-reduced-motion:no-preference){
+  .motiv .potez{stroke-dasharray:1200;stroke-dashoffset:1200;animation:crtaj 2.2s ease-out .2s forwards}
+  .motiv .tocka,.motiv .vrh,.motiv .par{opacity:0;animation:pojavi .5s ease-out forwards}
+  .motiv .tocka{animation-delay:2.2s}.motiv .vrh{animation-delay:2.5s}.motiv .par{animation-delay:2.9s}
+}
+@keyframes crtaj{to{stroke-dashoffset:0}}
+@keyframes pojavi{to{opacity:1}}
+.motiv .par{opacity:.85}
+
+/* ---------- raspored ---------- */
+.raspored{max-width:72rem;margin:0 auto;padding:3rem 1.5rem 6rem;
+  display:grid;grid-template-columns:15rem minmax(0,var(--stupac));gap:4rem;justify-content:center}
+nav#TOC{position:sticky;top:1.5rem;align-self:start;font-size:.85rem;line-height:1.45;
+  max-height:calc(100vh - 3rem);overflow:auto}
+nav#TOC .toc-naslov{font-weight:700;margin:0 0 .8rem;font-size:.9rem}
+nav#TOC ul{list-style:none;margin:0;padding:0}
+nav#TOC ul ul{display:none}
+nav#TOC li{margin:0}
+nav#TOC a{display:block;padding:.38rem 0 .38rem .85rem;color:var(--blijedo);text-decoration:none;border-left:2px solid var(--crta)}
+nav#TOC a:hover{color:var(--tinta)}
+nav#TOC a.aktivno{color:var(--indigo);border-left-color:var(--indigo);font-weight:600}
+nav#TOC .toc-section-number{display:inline-block;min-width:1.4rem;color:inherit;opacity:.7}
+
+/* ---------- tekst ---------- */
+main{min-width:0}
+main > p, main li{hyphens:auto}
+h1,h2{font-variation-settings:"opsz" 48;letter-spacing:-.01em;line-height:1.25}
+main h1{font-size:1.75rem;font-weight:700;margin:4.5rem 0 1.25rem;padding-top:1.5rem;border-top:1px solid var(--crta)}
+main section:first-of-type > h1{margin-top:0;border-top:0;padding-top:0}
+main h1 .header-section-number{color:var(--indigo);margin-right:.6rem;font-weight:600}
+main h2{font-size:1.2rem;font-weight:650;margin:2.5rem 0 .75rem}
+main h2 .header-section-number{color:var(--blijedo);font-weight:500;margin-right:.5rem}
+strong{font-weight:650}
+ul,ol{padding-left:1.4rem}
+li{margin:.3rem 0}
+li > p{margin:.2rem 0}
+
+.definicija,.teorem,.lema,.primjer{margin:1.75rem 0;padding:1rem 1.25rem;border-radius:6px}
+.definicija{background:var(--podloga);border-left:3px solid var(--indigo)}
+.teorem,.lema{background:var(--indigo-svijetlo);border-left:3px solid var(--indigo)}
+.primjer{border:1px solid var(--crta);border-left:3px solid var(--jantar)}
+.definicija > p:first-child > strong:first-child,
+.teorem > p:first-child > strong:first-child,
+.lema > p:first-child > strong:first-child,
+.primjer > p:first-child > strong:first-child{color:var(--indigo)}
+.primjer > p:first-child > strong:first-child{color:var(--jantar)}
+.definicija p:last-child,.teorem p:last-child,.lema p:last-child,.primjer p:last-child{margin-bottom:0}
+.definicija p:first-child,.teorem p:first-child,.lema p:first-child,.primjer p:first-child{margin-top:0}
+.proof{margin:1.25rem 0 2rem;padding:0 0 0 1.25rem;border-left:1px solid var(--crta)}
+.proof > p:first-child > em:first-child{font-style:normal;font-weight:650}
+.proof > p:last-child::after{content:"\220E";float:right;color:var(--indigo)}
+
+figure{margin:2.5rem 0}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:6px;border:1px solid var(--crta)}
+figcaption,caption{font-size:.85rem;color:var(--blijedo);line-height:1.5;margin-top:.75rem;text-align:center;caption-side:bottom}
+table{border-collapse:collapse;margin:2rem auto;font-size:.92rem}
+thead th{border-bottom:2px solid var(--tinta);font-weight:650}
+th,td{padding:.45rem .9rem;text-align:left;border-bottom:1px solid var(--crta);vertical-align:top}
+tbody tr:last-child td{border-bottom:2px solid var(--tinta)}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.82em;background:var(--podloga);padding:.1em .35em;border-radius:4px}
+mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;padding:.25rem 0}
+
+#literatura + ul, section#literatura ul{list-style:none;padding:0}
+section#literatura li{padding:.6rem 0;border-bottom:1px solid var(--crta);font-size:.92rem;line-height:1.55}
+section#literatura a{word-break:break-all}
+
+.podnozje{border-top:1px solid var(--crta);color:var(--blijedo);font-size:.82rem;text-align:center;padding:2rem 1.5rem}
+
+/* ---------- manji zasloni ---------- */
+@media (max-width:960px){
+  .naslovnica-unutra{grid-template-columns:1fr;padding-top:3rem;gap:2rem}
+  .motiv{max-width:28rem}
+  .raspored{grid-template-columns:minmax(0,1fr);gap:1.5rem}
+  nav#TOC{position:static;max-height:none;background:var(--podloga);border-radius:6px;padding:1rem 1.25rem}
+}
+@media (max-width:560px){html{font-size:16.5px}.naslovnica-unutra{padding:2.25rem 1.1rem 2rem}.raspored{padding:2rem 1.1rem 4rem}}
+@media print{nav#TOC,.kod-poveznica,.motiv{display:none}.raspored{display:block}}
+body{overflow-x:hidden}
+@media (max-width:700px){table{display:block;overflow-x:auto;max-width:100%}}
+</style>
+</head>
+<body>
+<header class="naslovnica">
+<div class="naslovnica-unutra">
+<div>
+<h1>Što je zajedničko Detexifyju, Shazamu i sličnim servisima?</h1>
+<p class="podaci"><strong>Ana Pelko</strong><br>Seminar (Računarstvo i
+matematika), PMF-MO, prosinac 2026.</p>
+<a class="kod-poveznica" href="https://github.com/anapelko/seminar_detexify_shazam.git">Programski kod na GitHubu</a>
+</div>
+<svg class="motiv" viewBox="0 0 520 300" role="img" aria-label="Potez crte��a i konstelacijska mapa spektrograma">
+<rect x="251" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.41"/>
+<rect x="251" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.33"/>
+<rect x="251" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.58"/>
+<rect x="251" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.29"/>
+<rect x="251" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.52"/>
+<rect x="251" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.43"/>
+<rect x="251" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.28"/>
+<rect x="251" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.50"/>
+<rect x="281" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.27"/>
+<rect x="281" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.47"/>
+<rect x="281" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.28"/>
+<rect x="281" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.30"/>
+<rect x="281" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.46"/>
+<rect x="281" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.66"/>
+<rect x="281" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.31"/>
+<rect x="281" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.36"/>
+<rect x="311" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.56"/>
+<rect x="311" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.72"/>
+<rect x="311" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="311" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.45"/>
+<rect x="311" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.74"/>
+<rect x="311" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.27"/>
+<rect x="311" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.68"/>
+<rect x="311" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.39"/>
+<rect x="341" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.32"/>
+<rect x="341" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.31"/>
+<rect x="341" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.40"/>
+<rect x="341" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.66"/>
+<rect x="341" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.34"/>
+<rect x="341" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="341" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.57"/>
+<rect x="341" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.44"/>
+<rect x="371" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.52"/>
+<rect x="371" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.28"/>
+<rect x="371" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.28"/>
+<rect x="371" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.35"/>
+<rect x="371" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.59"/>
+<rect x="371" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.46"/>
+<rect x="371" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.41"/>
+<rect x="371" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="401" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.48"/>
+<rect x="401" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.40"/>
+<rect x="401" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.65"/>
+<rect x="401" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.60"/>
+<rect x="401" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.37"/>
+<rect x="401" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="401" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.51"/>
+<rect x="401" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.69"/>
+<rect x="431" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.61"/>
+<rect x="431" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.39"/>
+<rect x="431" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.74"/>
+<rect x="431" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.31"/>
+<rect x="431" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.46"/>
+<rect x="431" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.63"/>
+<rect x="431" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.33"/>
+<rect x="431" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.49"/>
+<rect x="461" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.27"/>
+<rect x="461" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.58"/>
+<rect x="461" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.63"/>
+<rect x="461" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="461" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.69"/>
+<rect x="461" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.41"/>
+<rect x="461" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.60"/>
+<rect x="461" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.55"/>
+<rect x="491" y="31" width="28" height="28" rx="3" class="celija" style="opacity:0.54"/>
+<rect x="491" y="61" width="28" height="28" rx="3" class="celija" style="opacity:0.48"/>
+<rect x="491" y="91" width="28" height="28" rx="3" class="celija" style="opacity:0.67"/>
+<rect x="491" y="121" width="28" height="28" rx="3" class="celija" style="opacity:0.72"/>
+<rect x="491" y="151" width="28" height="28" rx="3" class="celija" style="opacity:0.49"/>
+<rect x="491" y="181" width="28" height="28" rx="3" class="celija" style="opacity:0.58"/>
+<rect x="491" y="211" width="28" height="28" rx="3" class="celija" style="opacity:0.28"/>
+<rect x="491" y="241" width="28" height="28" rx="3" class="celija" style="opacity:0.60"/>
+<line x1="265.0" y1="195.0" x2="295.0" y2="105.0" class="par"/>
+<line x1="265.0" y1="195.0" x2="325.0" y2="225.0" class="par"/>
+<line x1="295.0" y1="105.0" x2="325.0" y2="225.0" class="par"/>
+<line x1="295.0" y1="105.0" x2="355.0" y2="135.0" class="par"/>
+<line x1="325.0" y1="225.0" x2="355.0" y2="135.0" class="par"/>
+<line x1="325.0" y1="225.0" x2="385.0" y2="75.0" class="par"/>
+<line x1="355.0" y1="135.0" x2="385.0" y2="75.0" class="par"/>
+<line x1="355.0" y1="135.0" x2="415.0" y2="165.0" class="par"/>
+<circle cx="265.0" cy="195.0" r="6" class="vrh"/>
+<circle cx="295.0" cy="105.0" r="6" class="vrh"/>
+<circle cx="325.0" cy="225.0" r="6" class="vrh"/>
+<circle cx="355.0" cy="135.0" r="6" class="vrh"/>
+<circle cx="385.0" cy="75.0" r="6" class="vrh"/>
+<circle cx="415.0" cy="165.0" r="6" class="vrh"/>
+<circle cx="445.0" cy="225.0" r="6" class="vrh"/>
+<circle cx="475.0" cy="105.0" r="6" class="vrh"/>
+<circle cx="505.0" cy="195.0" r="6" class="vrh"/>
+<path d="M40.0,61.5 L49.2,61.1 L57.5,60.3 L64.6,59.2 L71.3,58.6 L78.5,58.6 L86.8,59.3 L96.0,60.3 L105.2,61.2 L113.5,61.5 L120.6,61.1 L127.3,60.2 L134.5,59.2 L142.9,58.6 L152.1,58.6 L161.2,59.3 L169.4,60.3 L176.6,61.2 L183.3,61.5 L190.5,61.1 L198.9,60.2 L200.3,59.8 L201.7,59.8 L202.2,60.4 L201.6,61.7 L200.5,63.3 L200.0,64.8 L200.6,65.7 L202.1,65.9 L203.5,65.6 L203.9,65.2 L203.3,65.2 L202.2,65.8 L201.8,67.1 L202.4,68.8 L203.9,70.2 L205.2,71.1 L205.7,71.3 L205.0,71.0 L204.0,70.6 L203.5,70.6 L199.2,74.5 L195.7,79.2 L192.0,84.1 L187.4,88.8 L181.8,93.0 L175.7,96.5 L170.3,99.4 L165.9,102.3 L162.4,105.6 L158.8,109.6 L154.2,114.3 L148.5,119.2 L142.4,123.9 L137.0,128.1 L132.7,131.5 L129.2,134.5 L125.5,137.4 L120.9,140.7 L115.2,144.8 L109.2,149.4 L113.3,154.3 L118.5,159.1 L124.5,163.2 L130.3,166.6 L135.1,169.6 L138.9,172.5 L142.4,175.8 L146.5,179.9 L151.7,184.5 L157.8,189.5 L163.6,194.2 L168.4,198.3 L172.2,201.7 L175.6,204.7 L179.8,207.6 L185.0,210.9 L191.0,215.0 L196.8,219.6 L201.6,224.6 L205.4,229.3 L203.9,230.1 L203.0,230.2 L203.3,229.8 L204.3,229.5 L205.1,229.5 L204.9,230.3 L203.6,231.7 L202.1,233.3 L201.3,234.7 L201.6,235.5 L202.6,235.6 L203.3,235.2 L203.1,234.8 L201.8,234.9 L200.3,235.7 L199.5,237.1 L199.8,238.7 L200.8,240.1 L201.6,240.9 L201.3,240.9 L192.3,240.0 L183.0,239.0 L174.5,238.5 L167.1,238.7 L160.4,239.5 L153.4,240.5 L145.3,241.3 L136.3,241.5 L127.0,240.9 L118.5,240.0 L111.1,239.0 L104.4,238.5 L97.4,238.7 L89.3,239.5 L80.3,240.6 L71.0,241.3 L62.5,241.5 L55.1,240.9 L48.4,239.9 L41.4,239.0" class="potez"/>
+<circle cx="40.0" cy="60.0" r="3.2" class="tocka"/>
+<circle cx="104.0" cy="60.0" r="3.2" class="tocka"/>
+<circle cx="168.0" cy="60.0" r="3.2" class="tocka"/>
+<circle cx="201.0" cy="62.4" r="3.2" class="tocka"/>
+<circle cx="203.0" cy="67.2" r="3.2" class="tocka"/>
+<circle cx="205.0" cy="72.0" r="3.2" class="tocka"/>
+<circle cx="167.0" cy="103.2" r="3.2" class="tocka"/>
+<circle cx="129.0" cy="134.4" r="3.2" class="tocka"/>
+<circle cx="129.0" cy="165.6" r="3.2" class="tocka"/>
+<circle cx="167.0" cy="196.8" r="3.2" class="tocka"/>
+<circle cx="205.0" cy="228.0" r="3.2" class="tocka"/>
+<circle cx="203.0" cy="232.8" r="3.2" class="tocka"/>
+<circle cx="201.0" cy="237.6" r="3.2" class="tocka"/>
+<circle cx="168.0" cy="240.0" r="3.2" class="tocka"/>
+<circle cx="104.0" cy="240.0" r="3.2" class="tocka"/>
+<circle cx="40.0" cy="240.0" r="3.2" class="tocka"/>
+</svg>
+</div>
+</header>
+<div class="raspored">
+<nav id="TOC" aria-label="Sadržaj">
+<p class="toc-naslov">Sadržaj</p>
+<ul>
+<li><a href="#uvod" id="toc-uvod"><span
+class="toc-section-number">1</span> Uvod</a></li>
+<li><a href="#klasifikacija-i-metoda-k-najbližih-susjeda"
+id="toc-klasifikacija-i-metoda-k-najbližih-susjeda"><span
+class="toc-section-number">2</span> Klasifikacija i metoda <span
+class="math inline">\(k\)</span> najbližih susjeda</a>
+<ul>
+<li><a href="#klasifikacija" id="toc-klasifikacija"><span
+class="toc-section-number">2.1</span> Klasifikacija</a></li>
+<li><a href="#metoda-najbližeg-susjeda"
+id="toc-metoda-najbližeg-susjeda"><span
+class="toc-section-number">2.2</span> Metoda najbližeg susjeda</a></li>
+<li><a href="#metoda-k-najbližih-susjeda"
+id="toc-metoda-k-najbližih-susjeda"><span
+class="toc-section-number">2.3</span> Metoda k najbližih
+susjeda</a></li>
+</ul></li>
+<li><a href="#usporedba-vremenskih-nizova"
+id="toc-usporedba-vremenskih-nizova"><span
+class="toc-section-number">3</span> Usporedba vremenskih nizova</a></li>
+<li><a href="#dinamičko-vremensko-savijanje"
+id="toc-dinamičko-vremensko-savijanje"><span
+class="toc-section-number">4</span> Dinamičko vremensko savijanje</a>
+<ul>
+<li><a href="#primjer" id="toc-primjer"><span
+class="toc-section-number">4.1</span> Primjer</a></li>
+</ul></li>
+<li><a href="#ispravnost-i-složenost-algoritma"
+id="toc-ispravnost-i-složenost-algoritma"><span
+class="toc-section-number">5</span> Ispravnost i složenost algoritma</a>
+<ul>
+<li><a href="#oznake" id="toc-oznake"><span
+class="toc-section-number">5.1</span> Oznake</a></li>
+<li><a href="#rastav-puta" id="toc-rastav-puta"><span
+class="toc-section-number">5.2</span> Rastav puta</a></li>
+<li><a href="#teorem-o-ispravnosti-i-složenosti"
+id="toc-teorem-o-ispravnosti-i-složenosti"><span
+class="toc-section-number">5.3</span> Teorem o ispravnosti i
+složenosti</a></li>
+<li><a href="#dtw-nije-metrika" id="toc-dtw-nije-metrika"><span
+class="toc-section-number">5.4</span> DTW nije metrika</a></li>
+<li><a href="#sakoechiba-pojas" id="toc-sakoechiba-pojas"><span
+class="toc-section-number">5.5</span> Sakoe–Chiba pojas</a></li>
+</ul></li>
+<li><a href="#detexify" id="toc-detexify"><span
+class="toc-section-number">6</span> Detexify</a>
+<ul>
+<li><a href="#ulaz" id="toc-ulaz"><span
+class="toc-section-number">6.1</span> Ulaz</a></li>
+<li><a href="#predobrada" id="toc-predobrada"><span
+class="toc-section-number">6.2</span> Predobrada</a></li>
+<li><a href="#pohlepni-dtw" id="toc-pohlepni-dtw"><span
+class="toc-section-number">6.3</span> Pohlepni DTW</a></li>
+<li><a href="#klasifikacija-1" id="toc-klasifikacija-1"><span
+class="toc-section-number">6.4</span> Klasifikacija</a></li>
+</ul></li>
+<li><a href="#spektralna-analiza-zvuka"
+id="toc-spektralna-analiza-zvuka"><span
+class="toc-section-number">7</span> Spektralna analiza zvuka</a>
+<ul>
+<li><a href="#zvuk-kao-vremenski-niz"
+id="toc-zvuk-kao-vremenski-niz"><span
+class="toc-section-number">7.1</span> Zvuk kao vremenski niz</a></li>
+<li><a href="#najjednostavniji-zvuk"
+id="toc-najjednostavniji-zvuk"><span
+class="toc-section-number">7.2</span> Najjednostavniji zvuk</a></li>
+<li><a href="#pravi-zvuk" id="toc-pravi-zvuk"><span
+class="toc-section-number">7.3</span> Pravi zvuk</a></li>
+<li><a href="#fourierova-transformacija"
+id="toc-fourierova-transformacija"><span
+class="toc-section-number">7.4</span> Fourierova transformacija</a></li>
+<li><a href="#spektrogram" id="toc-spektrogram"><span
+class="toc-section-number">7.5</span> Spektrogram</a></li>
+</ul></li>
+<li><a href="#shazam" id="toc-shazam"><span
+class="toc-section-number">8</span> Shazam</a></li>
+<li><a href="#što-im-je-zajedničko" id="toc-što-im-je-zajedničko"><span
+class="toc-section-number">9</span> Što im je zajedničko?</a></li>
+<li><a href="#upotreba-alata-umjetne-inteligencije"
+id="toc-upotreba-alata-umjetne-inteligencije"><span
+class="toc-section-number">10</span> Upotreba alata umjetne
+inteligencije</a></li>
+<li><a href="#literatura" id="toc-literatura">Literatura</a></li>
+</ul>
+</nav>
+<main>
+<section id="uvod" class="level1" data-number="1">
+<h1 data-number="1"><span class="header-section-number">1</span>
+Uvod</h1>
+<p>Kada u bučnom kafiću čujemo pjesmu koja nam je jako poznata, ali se
+baš ne možemo sjetiti ni imena ni izvođača, u današnje vrijeme, umjesto
+da pitamo prijatelje, vadimo mobitel i pokrećemo Shazam koji nam, i u
+svoj toj buci, daje traženi odgovor. Prirodno je pomisliti da se iza
+takvog moćnog alata krije nekakav model dubokog učenja. Je li to zbilja
+tako?</p>
+<p>Shazam u svakom slučaju rješava problem klasifikacije. Ulazu (snimci)
+mora pridružiti jednu klasu (pjesmu). Isti problem nalazi se i u srži
+današnje umjetne inteligencije. Jezični model ne piše cijeli odgovor
+odjednom. U svakom koraku pogleda dosad napisani tekst i odluči koji dio
+riječi, tzv. <em>token</em>, dolazi sljedeći. Svaki takav korak zapravo
+je klasifikacija: od nekoliko desetaka tisuća mogućih tokena treba
+odabrati jedan.</p>
+<p>Ono što se s vremenom promijenilo jest način na koji se klasifikator
+gradi. Neuronska mreža je funkcija s velikim brojem parametara,
+tzv. težina, kojih kod velikih modela ima i nekoliko milijardi. Te
+težine nitko ne zadaje ručno. Mreži se pokažu brojni označeni primjeri,
+a težine se postupno mijenjaju tako da griješi sve manje. Pritom mreža
+sama otkriva kako sirove podatke pretvoriti u oblik pogodan za
+prepoznavanje. Nakon treniranja primjeri joj više nisu potrebni: sve što
+je naučila sadržano je u težinama. Cijena tog pristupa su goleme
+količine podataka i računalne snage.</p>
+<p>Neuronske mreže pritom nisu nova ideja. Perceptron, jednostavna mreža
+koja uči razvrstavati uzorke, opisan je još 1958. godine, a algoritam
+propagacije unatrag za treniranje višeslojnih mreža 1986. Ipak, u
+stvarnoj primjeni dugo nisu bile praktične, jer za njihovo treniranje
+nije bilo dovoljno podataka ni računalne snage. Sustavi za prepoznavanje
+uzoraka zato su se desetljećima gradili drukčije: prikaz podataka morao
+je smisliti čovjek, što je zahtijevalo pažljivo oblikovanje značajki i
+dobro poznavanje područja primjene. Iz tog vremena potječu i sustavi
+koje i danas koristimo.</p>
+<p>Upravo takvi sustavi su Detexify i Shazam. Algoritam koji je autor
+Shazama opisao 2003. godine ne trenira nikakav model, a isto vrijedi i
+za Detexify. Oba ipak pouzdano prepoznaju ono što im pokažemo. Zanima
+nas kako to postižu i što im je zajedničko.</p>
+</section>
+<section id="klasifikacija-i-metoda-k-najbližih-susjeda" class="level1"
+data-number="2">
+<h1 data-number="2"><span class="header-section-number">2</span>
+Klasifikacija i metoda <span class="math inline">\(k\)</span> najbližih
+susjeda</h1>
+<section id="klasifikacija" class="level2" data-number="2.1">
+<h2 data-number="2.1"><span class="header-section-number">2.1</span>
+Klasifikacija</h2>
+<p>Sada precizno definiramo pojam iz uvoda.</p>
+<div class="definicija">
+<p><strong>Definicija 1</strong>. Neka je <span
+class="math inline">\(X\)</span> skup svih mogućih ulaza i <span
+class="math inline">\(\mathcal{C}\)</span> konačan skup klasa.
+<strong>Klasifikator</strong> je preslikavanje <span
+class="math display">\[h : X \to \mathcal{C}\]</span> koje svakom ulazu
+<span class="math inline">\(x \in X\)</span> pridružuje klasu <span
+class="math inline">\(h(x) \in \mathcal{C}\)</span>. <strong>Skup za
+učenje</strong> je konačan skup primjera s poznatim klasama, <span
+class="math display">\[\bigl\{ (x^{(r)}, c^{(r)}) \bigr\}_{r=1}^{N},
+  \qquad x^{(r)} \in X,\ c^{(r)} \in \mathcal{C},\]</span> gdje je <span
+class="math inline">\(N\)</span> broj primjera u bazi, a gornji indeks u
+zagradi, <span class="math inline">\(x^{(r)}\)</span>, označava <span
+class="math inline">\(r\)</span>-ti primjer u bazi.</p>
+</div>
+<p>Na primjer, kod Detexifyja <span class="math inline">\(X\)</span> je
+skup crteža, a <span class="math inline">\(\mathcal{C}\)</span> je skup
+LaTeX simbola. Kod Shazama <span class="math inline">\(X\)</span> je
+skup snimki, a <span class="math inline">\(\mathcal{C}\)</span> su
+pjesme u bazi.</p>
+<p>Naravno, računalo ne može uspoređivati crteže i snimke, nego za oboje
+moramo osmisliti prikladnu reprezentaciju (oblik pogodan za usporedbu).
+Sličnost primjera mjerimo mjerom različitosti <span
+class="math inline">\(\rho\)</span>, koju isto trebamo pažljivo
+odabrati.</p>
+</section>
+<section id="metoda-najbližeg-susjeda" class="level2" data-number="2.2">
+<h2 data-number="2.2"><span class="header-section-number">2.2</span>
+Metoda najbližeg susjeda</h2>
+<p>Ideja je da novi primjer dobiva klasu onog primjera iz baze koji mu
+je najbliži. Ova metoda se skraćeno zove 1-NN.</p>
+<p><strong>Algoritam:</strong> ulaz je reprezentacija <span
+class="math inline">\(x\)</span> novog primjera čiju klasu ne znamo</p>
+<ol>
+<li><p>Za svaki <span class="math inline">\(r = 1, \dots, N\)</span>
+izračunaj <span class="math inline">\(\rho\bigl(x,
+x^{(r)}\bigr)\)</span>.</p></li>
+<li><p>Nađi indeks najbližeg primjera: <span class="math display">\[r^*
+= \arg\min_{1 \le r \le N} \rho\bigl(x, x^{(r)}\bigr).\]</span></p></li>
+<li><p>Vrati njegovu klasu: <span class="math inline">\(h(x) =
+c^{(r^*)}\)</span>.</p></li>
+</ol>
+<p><strong>Problem</strong>: 1-NN je jako osjetljiva na pogreške u bazi.
+Npr. kod Detexifyja imamo tisuću crteža slova <span
+class="math inline">\(\alpha\)</span> i jedan crtež <span
+class="math inline">\(\alpha\)</span> koji je u bazi krivo označen kao
+<span class="math inline">\(\beta\)</span>. Ako je novi primjer najbliži
+krivo označenom primjeru, tada će 1-NN i za novi <span
+class="math inline">\(\alpha\)</span> reći da je <span
+class="math inline">\(\beta\)</span> iako mu je blizu i još 1000 <span
+class="math inline">\(\alpha\)</span>.</p>
+</section>
+<section id="metoda-k-najbližih-susjeda" class="level2"
+data-number="2.3">
+<h2 data-number="2.3"><span class="header-section-number">2.3</span>
+Metoda k najbližih susjeda</h2>
+<p><strong>Algoritam:</strong> Ulaz je reprezentacija <span
+class="math inline">\(x\)</span> novog primjera čiju klasu ne znamo.</p>
+<ol>
+<li><p>Za svaki <span class="math inline">\(r = 1, \dots, N\)</span>
+izračunaj <span class="math inline">\(\rho\bigl(x,
+x^{(r)}\bigr)\)</span>.</p></li>
+<li><p>Sortiraj po udaljenosti i uzmi <span
+class="math inline">\(k\)</span> najbližih.</p></li>
+<li><p>Pogledaj njihove klase i uzmi onu koja se pojavljuje najviše
+puta.</p></li>
+</ol>
+<p>Kako izabrati <span class="math inline">\(k\)</span>?</p>
+<p><strong>Premali <span class="math inline">\(k\)</span></strong>:
+osjetljiv na šum (jedan krivi primjer može pokvariti odgovor kao u
+1-NN)</p>
+<p><strong>Preveliki <span class="math inline">\(k\)</span></strong>:
+odgovor je klasa koje općenito ima najviše u bazi bez obzira na <span
+class="math inline">\(x\)</span></p>
+<p>Najbolje uzeti umjeren <span class="math inline">\(k\)</span>. U
+praksi se često uzima neparan <span class="math inline">\(k\)</span> da
+bi kod dvije klase bilo manje izjednačenih glasova.</p>
+<p><strong>Prednosti</strong></p>
+<ul>
+<li><p>jednostavno</p></li>
+<li><p>nema faze učenja (ne gradi se model samo se primjeri spremaju u
+bazu, k-NN se zove „lijeno učenje”)</p></li>
+<li><p>lako se dodaju novi primjeri (Detexify je tako i skupio bazu
+podataka, korisnik nacrta simbol i klikne na onaj koji je točan odgovor
+i taj crtež postaje novi primjer te klase u bazi)</p></li>
+</ul>
+<p><strong>Mane</strong></p>
+<ul>
+<li><p>Metoda je spora kad je baza velika: za svaki upit treba
+izračunati <span class="math inline">\(\rho\)</span> do svih <span
+class="math inline">\(N\)</span> primjera iz baze, dakle <span
+class="math inline">\(\Theta(N)\)</span> usporedbi. Za bazu od milijun
+pjesama to je presporo. Kako Shazam izbjegava usporedbu sa svakim
+zapisom, pokazujemo kasnije.</p></li>
+<li><p>Sve ovisi o mjeri različitosti, koja mora odgovarati problemu. Za
+crteže i zvuk, koji su vremenski nizovi, obične udaljenosti ne daju
+dobre rezultate. Zato u nastavku uvodimo prikladniju mjeru, dinamičko
+vremensko savijanje.</p></li>
+</ul>
+</section>
+</section>
+<section id="usporedba-vremenskih-nizova" class="level1"
+data-number="3">
+<h1 data-number="3"><span class="header-section-number">3</span>
+Usporedba vremenskih nizova</h1>
+<p>Već smo spomenuli da računalo ne može uspoređivati sirove podatke
+poput crteža ili snimke te da nam treba dobra reprezentacija tih
+podataka. Crtež ćemo reprezentirati nizom točaka redom kojim su
+nacrtane, a zvuk nizom uzoraka u vremenu (više o tome kasnije). Obje
+reprezentacije su <strong>vremenski nizovi</strong>.</p>
+<div class="definicija">
+<p><strong>Definicija 2</strong>. Neka je <span
+class="math inline">\(\mathcal{S}\)</span> neprazan skup.
+<strong>Vremenski niz</strong> duljine <span class="math inline">\(n \ge
+1\)</span> nad skupom <span class="math inline">\(\mathcal{S}\)</span>
+je konačan niz <span class="math display">\[x = (x_1, x_2, \dots, x_n),
+\qquad x_i \in \mathcal{S},\]</span> pri čemu indeks <span
+class="math inline">\(i\)</span> označava redoslijed u vremenu: element
+<span class="math inline">\(x_i\)</span> zabilježen je prije elementa
+<span class="math inline">\(x_{i+1}\)</span>.</p>
+</div>
+<p>Crtež u Detexifyju je vremenski niz nad <span
+class="math inline">\(\mathbb{R}^2\)</span>, a zvučni zapis u Shazamu je
+vremenski niz nad <span class="math inline">\(\mathbb{R}\)</span>.
+Fokusirajmo se sada na Detexify. Kako bismo u bazi našli crtež
+(vremenski niz) koji je najbliže crtežu (vremenskom nizu) koji smo
+nacrtali, moramo nekako usporediti dva vremenska niza. Pokušajmo s
+euklidskom metrikom. Zbog jednostavnosti za primjere ćemo uzeti
+vremenske nizove nad <span class="math inline">\(\mathbb{R}\)</span>
+gdje svaki <span class="math inline">\(x_i\)</span> vremenskog niza
+predstavlja visinu točke na crtežu. Dakle vremenski niz <span
+class="math inline">\((0,1,2,1,0)\)</span> predstavljao bi svojevrsni
+brijeg. Uzmimo sada za primjer dva ista takva „brijega” <span
+class="math display">\[x=(0,1,2,1,0,0),\qquad y=(0,0,1,2,1,0)\]</span>
+To su dva identična oblika samo što je kod crtanja prvog korisnik mišem
+stajao na mjestu nakon brijega, a kod drugog prije brijega. Dobra mjera
+različitosti trebala bi nam dati 0 jer su oblici identični, no euklidska
+metrika daje nam udaljenost <span
+class="math inline">\(\sqrt{4}\)</span> što nije idealno. Naravno, dva
+vremenska niza ne moraju biti jednake duljine. Ako isti oblik crtamo
+sporije, vremenski niz će biti dulji. Na primjer <span
+class="math display">\[x=(0,1,2,1,0),\qquad
+y=(0,0,1,1,2,2,1,1,0,0)\]</span> su opet dva identična oblika samo je
+<span class="math inline">\(y\)</span> nacrtan sporije. Ovdje euklidsku
+metriku niti ne možemo primijeniti, a morat ćemo uspoređivati i nizove
+različitih duljina.</p>
+<p>Treba nam mjera različitosti koja:</p>
+<ul>
+<li><p>ne uspoređuje strogo indeks i jednog niza s indeksom i drugog
+niza, nego nam dopušta da se jedna točka iz <span
+class="math inline">\(x\)</span> „upari” s više točaka iz <span
+class="math inline">\(y\)</span> (i obrnuto)</p></li>
+<li><p>radi i kada su duljine nizova različite</p></li>
+</ul>
+</section>
+<section id="dinamičko-vremensko-savijanje" class="level1"
+data-number="4">
+<h1 data-number="4"><span class="header-section-number">4</span>
+Dinamičko vremensko savijanje</h1>
+<p><strong>Ideja:</strong> umjesto da elemente vremenskih uspoređujemo
+jedan po jedan po indeksima, tražimo najbolje uparivanje elemenata dvaju
+nizova, pri čemu se jedan element jednog niza može upariti s više
+elemenata drugog niza. Tako se vrijeme „rasteže” ili „skuplja” pa otuda
+ime postupka. Postupak su Sakoe i Chiba opisali još 1978. godine za
+prepoznavanje izgovorenih riječi.</p>
+<p><strong>Ulaz</strong> Imamo dva niza <span class="math display">\[x =
+(x_1, x_2, \dots, x_n) \qquad \text{i} \qquad y = (y_1, y_2, \dots,
+y_m),\]</span> pri čemu <span class="math inline">\(n\)</span> i <span
+class="math inline">\(m\)</span> ne moraju biti jednaki te imamo
+<strong>lokalnu udaljenost</strong> <span class="math inline">\(d :
+\mathcal{S} \times \mathcal{S} \to [0, \infty)\)</span>.</p>
+<p>Lokalna udaljenost nad <span
+class="math inline">\(\mathbb{R}\)</span> će biti Manhattanova
+udaljenost, a nad <span class="math inline">\(\mathbb{R}^2\)</span>
+euklidska udaljenost.</p>
+<p>Sve lokalne cijene stavljamo u <strong>matricu cijena</strong> <span
+class="math inline">\(C = [C_{ij}] \in [0, \infty)^{n \times m}\)</span>
+s elementima <span class="math display">\[C_{ij} = d(x_i, y_j), \qquad 1
+\le i \le n,\ 1 \le j \le m.\]</span></p>
+<div class="definicija">
+<p><strong>Definicija 3</strong>. <strong>Put savijanja</strong> za
+nizove <span class="math inline">\(x\)</span> i <span
+class="math inline">\(y\)</span> je niz parova indeksa <span
+class="math display">\[p = \bigl( (i_1, j_1), (i_2, j_2), \dots, (i_L,
+j_L) \bigr),
+  \qquad 1 \le i_l \le n,\ 1 \le j_l \le m,\]</span> koji zadovoljava
+sljedeća dva uvjeta:</p>
+<ol>
+<li><p><strong>rubni uvjet</strong>: <span class="math inline">\((i_1,
+j_1) = (1, 1)\)</span> i <span class="math inline">\((i_L, j_L) = (n,
+m)\)</span>,</p></li>
+<li><p><strong>uvjet koraka</strong>: za svaki <span
+class="math inline">\(l = 1, \dots, L-1\)</span> vrijedi <span
+class="math display">\[(i_{l+1}, j_{l+1}) - (i_l, j_l) \in \bigl\{ (1,
+0),\ (0, 1),\ (1, 1) \bigr\}.\]</span></p></li>
+</ol>
+<p>Broj <span class="math inline">\(L\)</span> zovemo duljinom puta, a
+skup svih puteva savijanja za nizove duljina <span
+class="math inline">\(n\)</span> i <span
+class="math inline">\(m\)</span> označavamo s <span
+class="math inline">\(\mathcal{P}(n, m)\)</span>.</p>
+</div>
+<p>Svaki par <span class="math inline">\((i_l, j_l)\)</span> na putu
+znači da je član <span class="math inline">\(x_{i_l}\)</span> uparen s
+članom <span class="math inline">\(y_{j_l}\)</span>. Kako to omogućuje
+rastezanje?</p>
+<ul>
+<li><p>korak (0,1): uparimo isti <span
+class="math inline">\(x_i\)</span> sa sljedećim <span
+class="math inline">\(y_j\)</span> pa se jedan član od x „razvuče” preko
+više članova od y</p></li>
+<li><p>korak (1,0): isto kao (0,1) ali obrnuto za x i y</p></li>
+<li><p>korak (1,1): oba niza idu naprijed zajedno</p></li>
+</ul>
+<p>Duljina puta <span class="math inline">\(L\)</span> je uvijek između
+<span class="math inline">\(\max(n,m)\)</span> (najviše dijagonalnih
+koraka) i <span class="math inline">\(n+m-1\)</span> (bez dijagonalnih
+koraka).</p>
+<div class="definicija">
+<p><strong>Definicija 4</strong>. <strong>Cijena puta</strong> savijanja
+<span class="math inline">\(p = \bigl( (i_1, j_1), \dots, (i_L, j_L)
+\bigr)\)</span> je zbroj cijena svih parova kroz koje put prolazi, <span
+class="math display">\[c(p) = \sum_{l=1}^{L} C_{i_l j_l} =
+\sum_{l=1}^{L} d\bigl(x_{i_l},\, y_{j_l}\bigr).\]</span></p>
+</div>
+<div class="definicija">
+<p><strong>Definicija 5</strong>. <strong>Dinamičko vremensko
+savijanje</strong> (<em>dynamic time warping</em>, DTW) nizova <span
+class="math inline">\(x\)</span> i <span
+class="math inline">\(y\)</span> je cijena najjeftinijeg puta savijanja,
+<span class="math display">\[\operatorname{DTW}(x, y) = \min_{p \,\in\,
+\mathcal{P}(n, m)} c(p).\]</span> Put <span
+class="math inline">\(p^*\)</span> na kojem se minimum postiže zovemo
+<strong>optimalnim putem savijanja</strong>.</p>
+</div>
+<p>Svih mogućih puteva savijanja ima eksponencijalno mnogo pa ih ne
+možemo sve isprobati. Rješenje je <strong>dinamičko
+programiranje</strong>.</p>
+<p>Za <span class="math inline">\(0 \le i \le n\)</span> i <span
+class="math inline">\(0 \le j \le m\)</span> definiramo brojeve <span
+class="math inline">\(D(i, j)\)</span> početnim uvjetima <span
+class="math display">\[D(0, 0) = 0, \qquad D(i, 0) = D(0, j) = \infty
+\quad \text{za } i, j \ge 1,\]</span> i rekurzijom <span
+class="math display">\[D(i, j) = C_{ij} + \min\bigl\{ D(i-1, j),\ D(i,
+j-1),\ D(i-1, j-1) \bigr\},
+  \qquad 1 \le i \le n,\ 1 \le j \le m.\]</span></p>
+<p>Rekurzija slijedi iz uvjeta koraka: u ćeliju <span
+class="math inline">\((i, j)\)</span> put može ući samo iz jedne od tri
+susjedne ćelije: <span class="math inline">\((i-1, j)\)</span>, <span
+class="math inline">\((i, j-1)\)</span> ili <span
+class="math inline">\((i-1, j-1)\)</span>. Biramo najjeftiniji od tih
+dolazaka, a cijenu <span class="math inline">\(C_{ij}\)</span> same
+ćelije plaćamo u svakom slučaju. Vrijednost <span
+class="math inline">\(\infty\)</span> u nultom retku i stupcu osigurava
+rubni uvjet: put mora početi u <span class="math inline">\((1,
+1)\)</span>, pa ne smije doći izvan matrice. Funkcija min u rekurziji
+nikada neće izabrati <span class="math inline">\(\infty\)</span>. Jedino
+što će izabrati iz nultog retka ili stupca je <span
+class="math inline">\(D(0, 0) = 0\)</span> u prvom koraku kada računamo
+<span class="math inline">\(D(1, 1)\)</span> i on ispada <span
+class="math inline">\(d(x_1,y_1)\)</span> kako i treba. Dalje se tablica
+popunjava redak po redak, slijeva nadesno, jer su tada sva tri susjeda
+svake ćelije već izračunata, a rezultat je vrijednost <span
+class="math inline">\(D(n, m)\)</span>.</p>
+<p>Da je <span class="math inline">\(D(n, m)\)</span> doista jednak
+<span class="math inline">\(\operatorname{DTW}(x, y)\)</span>,
+dokazujemo u sljedećem poglavlju.</p>
+<section id="primjer" class="level2" data-number="4.1">
+<h2 data-number="4.1"><span class="header-section-number">4.1</span>
+Primjer</h2>
+<p><span class="math display">\[x = (0, 2, 0, 0), \qquad y = (0, 0, 2,
+0),\]</span> uz lokalnu udaljenost <span class="math inline">\(d(a, b) =
+|a - b|\)</span>. Matrica cijena <span class="math inline">\(C_{ij} =
+|x_i - y_j|\)</span> dana je u tablici.</p>
+<table>
+<caption>Matrica cijena <span class="math inline">\(C\)</span> za nizove
+<span class="math inline">\(x\)</span> i <span
+class="math inline">\(y\)</span>.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: center;"></th>
+<th style="text-align: center;"><span class="math inline">\(y_1 =
+0\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(y_2 =
+0\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(y_3 =
+2\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(y_4 =
+0\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: center;"><span class="math inline">\(x_1 =
+0\)</span></td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><span class="math inline">\(x_2 =
+2\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;"><span class="math inline">\(x_3 =
+0\)</span></td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><span class="math inline">\(x_4 =
+0\)</span></td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+</tr>
+</tbody>
+</table>
+<p>Popunjavanjem tablice redak po redak dobivamo vrijednosti <span
+class="math inline">\(D(i, j)\)</span> prikazane na slici. Na primjer,
+za ćeliju <span class="math inline">\((2, 3)\)</span> je <span
+class="math display">\[D(2, 3) = C_{23} + \min\bigl\{ D(1, 3),\ D(2,
+2),\ D(1, 2) \bigr\}
+          = 0 + \min\{ 2,\ 2,\ 0 \} = 0 .\]</span> Rezultat je <span
+class="math inline">\(D(4, 4) = 0\)</span>, pa je <span
+class="math inline">\(\operatorname{DTW}(x, y) = 0\)</span>.</p>
+<figure>
+<img src="slike/dtw_primjer_s_rubom.png" />
+<figcaption>Lijevo: tablica <span class="math inline">\(D(i,j)\)</span>
+s optimalnim putem savijanja. Desno: uparivanje elemenata nizova <span
+class="math inline">\(x\)</span> i <span
+class="math inline">\(y\)</span> duž tog puta.</figcaption>
+</figure>
+<p>Optimalni put savijanja je <span class="math display">\[p^* = \bigl(
+(1,1),\ (1,2),\ (2,3),\ (3,4),\ (4,4) \bigr).\]</span> On vrh <span
+class="math inline">\(x_2 = 2\)</span> niza <span
+class="math inline">\(x\)</span> uparuje s vrhom <span
+class="math inline">\(y_3 = 2\)</span> niza <span
+class="math inline">\(y\)</span>, iako se nalaze na različitim
+indeksima. Svi upareni elementi su jednaki, pa je cijena puta <span
+class="math inline">\(0\)</span>. DTW je, dakle, prepoznao da je <span
+class="math inline">\(y\)</span> isti oblik kao <span
+class="math inline">\(x\)</span>, samo pomaknut u vremenu.</p>
+</section>
+</section>
+<section id="ispravnost-i-složenost-algoritma" class="level1"
+data-number="5">
+<h1 data-number="5"><span class="header-section-number">5</span>
+Ispravnost i složenost algoritma</h1>
+<p>U ovom poglavlju dokazujemo da rekurzija iz prošlog poglavlja doista
+računa <span class="math inline">\(\operatorname{DTW}(x, y)\)</span> te
+određujemo složenost algoritma.</p>
+<section id="oznake" class="level2" data-number="5.1">
+<h2 data-number="5.1"><span class="header-section-number">5.1</span>
+Oznake</h2>
+<p>Za <span class="math inline">\(1 \le i \le n\)</span> i <span
+class="math inline">\(1 \le j \le m\)</span> označimo s <span
+class="math inline">\(\mathcal{P}(i, j)\)</span> skup svih puteva
+savijanja za prefikse <span class="math inline">\((x_1, \dots,
+x_i)\)</span> i <span class="math inline">\((y_1, \dots, y_j)\)</span>,
+tj. puteva koji počinju u <span class="math inline">\((1, 1)\)</span>,
+završavaju u <span class="math inline">\((i, j)\)</span> i zadovoljavaju
+uvjet koraka. Optimalnu cijenu puta do ćelije <span
+class="math inline">\((i, j)\)</span> označimo s <span
+class="math display">\[D^*(i, j) = \min_{p \,\in\, \mathcal{P}(i, j)}
+c(p).\]</span> Po definiciji vrijedi <span
+class="math inline">\(\operatorname{DTW}(x, y) = D^*(n, m)\)</span>.
+Bitno je da razlikujemo <span class="math inline">\(D^*(i, j)\)</span>,
+koji je definiran kao minimum po svim putevima, i <span
+class="math inline">\(D(i, j)\)</span>, koji je izračunat rekurzijom iz
+prošlog poglavlja. U ovom dokazu dokazujemo da je <span
+class="math inline">\(D(i, j)=D^*(i, j)\)</span>.</p>
+<p><span class="math inline">\(\mathcal{N}(i, j)\)</span> predstavlja
+skup ćelija <span class="math inline">\((i-1, j)\)</span>, <span
+class="math inline">\((i, j-1)\)</span> i <span
+class="math inline">\((i-1, j-1)\)</span> kojima su oba indeksa barem
+<span class="math inline">\(1\)</span>. Za <span
+class="math inline">\((i, j) \ne (1, 1)\)</span> taj je skup
+neprazan.</p>
+</section>
+<section id="rastav-puta" class="level2" data-number="5.2">
+<h2 data-number="5.2"><span class="header-section-number">5.2</span>
+Rastav puta</h2>
+<div class="lema">
+<p><strong>Lema 1</strong> (Rastav puta). <em>Neka je <span
+class="math inline">\((i,j)\neq(1,1)\)</span>. Put <span
+class="math inline">\(p\)</span> pripada skupu <span
+class="math inline">\(\mathcal P(i,j)\)</span> ako i samo ako je oblika
+<span class="math inline">\(p=(q,(i,j))\)</span>, gdje je <span
+class="math inline">\(q\in\mathcal P(i&#39;,j&#39;)\)</span> za neku
+ćeliju <span class="math inline">\((i&#39;,j&#39;)\in\mathcal
+N(i,j)\)</span>. Pritom je <span
+class="math inline">\(c(p)=c(q)+C_{ij}\)</span>.</em></p>
+</div>
+<div class="proof">
+<p><em>Dokaz.</em> Neka je <span class="math inline">\(p \in
+\mathcal{P}(i, j)\)</span> i neka je <span
+class="math inline">\(q\)</span> put <span
+class="math inline">\(p\)</span> bez zadnje ćelije <span
+class="math inline">\((i, j)\)</span>. Budući da je <span
+class="math inline">\((i, j) \ne (1, 1)\)</span>, put <span
+class="math inline">\(q\)</span> nije prazan, počinje u <span
+class="math inline">\((1, 1)\)</span> i ima samo dopuštene korake.
+Zadnji korak puta <span class="math inline">\(p\)</span> je <span
+class="math inline">\((1, 0)\)</span>, <span class="math inline">\((0,
+1)\)</span> ili <span class="math inline">\((1, 1)\)</span>, pa <span
+class="math inline">\(q\)</span> završava u nekoj ćeliji iz <span
+class="math inline">\(\mathcal{N}(i, j)\)</span>. Obratno, ako <span
+class="math inline">\(q\)</span> završava u ćeliji iz <span
+class="math inline">\(\mathcal{N}(i, j)\)</span>, korak do <span
+class="math inline">\((i, j)\)</span> je dopušten, pa je produljeni put
+element skupa <span class="math inline">\(\mathcal{P}(i, j)\)</span>.
+Cijena produljenog puta jednaka je cijeni puta <span
+class="math inline">\(q\)</span> uvećanoj za cijenu zadnje ćelije, <span
+class="math inline">\(C_{ij}\)</span>. ◻</p>
+</div>
+</section>
+<section id="teorem-o-ispravnosti-i-složenosti" class="level2"
+data-number="5.3">
+<h2 data-number="5.3"><span class="header-section-number">5.3</span>
+Teorem o ispravnosti i složenosti</h2>
+<div class="teorem">
+<p><strong>Teorem 1</strong>. <em>Za sve <span class="math inline">\(1
+\le i \le n\)</span> i <span class="math inline">\(1 \le j \le
+m\)</span> vrijedi <span class="math inline">\(D(i, j) = D^*(i,
+j)\)</span>. Posebno je <span class="math inline">\(D(n, m) =
+\operatorname{DTW}(x, y)\)</span>. Algoritam ima <span
+class="math inline">\(O(nm)\)</span> složenost.</em></p>
+</div>
+<div class="proof">
+<p><em>Dokaz.</em> Tvrdnju dokazujemo indukcijom po <span
+class="math inline">\(i + j\)</span>.</p>
+<p><em>Baza.</em> Za <span class="math inline">\((i, j) = (1,
+1)\)</span> jedini je put onaj koji se sastoji samo od ćelije <span
+class="math inline">\((1, 1)\)</span>, pa je <span
+class="math inline">\(D^*(1, 1) = C_{11}\)</span>. Iz pravila rekurzije
+i početnih uvjeta vrijedi <span class="math inline">\(D(1, 1) = C_{11} +
+\min\{\infty, \infty, 0\} = C_{11}\)</span>.</p>
+<p><em>Korak.</em> Neka je <span class="math inline">\((i, j) \ne (1,
+1)\)</span> i pretpostavimo da tvrdnja vrijedi za sve ćelije s manjim
+zbrojem indeksa od <span class="math inline">\(i+j\)</span>. Svaka
+ćelija iz <span class="math inline">\(\mathcal{N}(i, j)\)</span> ima
+zbroj indeksa manji od <span class="math inline">\(i + j\)</span>, pa za
+nju tvrdnja vrijedi. Sada imamo <span
+class="math display">\[\begin{aligned}
+  D^*(i, j)
+  &amp;= \min_{p \in \mathcal{P}(i, j)} c(p)
+     &amp;&amp; \text{(definicija)} \\
+  &amp;= \min_{(i&#39;, j&#39;) \in \mathcal{N}(i, j)}\ \min_{q \in
+\mathcal{P}(i&#39;, j&#39;)}
+     \bigl( c(q) + C_{ij} \bigr)
+     &amp;&amp; \text{(lema)} \\
+  &amp;= C_{ij} + \min_{(i&#39;, j&#39;) \in \mathcal{N}(i, j)}
+D^*(i&#39;, j&#39;)
+     &amp;&amp; \text{(definicija $D^*$)} \\
+  &amp;= C_{ij} + \min_{(i&#39;, j&#39;) \in \mathcal{N}(i, j)}
+D(i&#39;, j&#39;)
+     &amp;&amp; \text{(pretpostavka indukcije)} \\
+  &amp;= D(i, j).
+     &amp;&amp; \text{(rekurzija)}
+\end{aligned}\]</span></p>
+<p><em>Složenost.</em> Tablica ima <span
+class="math inline">\(nm\)</span> ćelija, a svaka se računa u
+konstantnom vremenu: jedno zbrajanje i minimum triju brojeva. Ukupno je
+to <span class="math inline">\(O(nm)\)</span> operacija. ◻</p>
+</div>
+<p>Ako je potrebna samo vrijednost <span
+class="math inline">\(\operatorname{DTW}(x, y)\)</span>, a ne i put,
+dovoljno je pamtiti dva retka tablice (trenutni i prethodni), jer svaka
+ćelija ovisi samo o retku iznad i o ćeliji lijevo u istom retku, a
+računamo ćelije redak po redak. U tom slučaju je memorijska složenost
+<span class="math inline">\(O(m)\)</span>.</p>
+</section>
+<section id="dtw-nije-metrika" class="level2" data-number="5.4">
+<h2 data-number="5.4"><span class="header-section-number">5.4</span> DTW
+nije metrika</h2>
+<p>Iz definicije slijedi da je <span
+class="math inline">\(\operatorname{DTW}(x, y) \ge 0\)</span>, da je
+<span class="math inline">\(\operatorname{DTW}(x, x) = 0\)</span> i da
+je <span class="math inline">\(\operatorname{DTW}(x, y) =
+\operatorname{DTW}(y, x)\)</span>, jer zamjenom indeksa svakom putu za
+<span class="math inline">\((x, y)\)</span> odgovara put za <span
+class="math inline">\((y, x)\)</span> iste cijene. DTW ipak nije
+metrika:</p>
+<ul>
+<li><p>iz <span class="math inline">\(\operatorname{DTW}(x, y) =
+0\)</span> ne slijedi <span class="math inline">\(x = y\)</span>: za
+<span class="math inline">\(x = (0)\)</span> i <span
+class="math inline">\(y = (0, 0)\)</span> jedini put ima cijenu <span
+class="math inline">\(0\)</span>, a nizovi su različiti,</p></li>
+<li><p>ne vrijedi nejednakost trokuta. Npr. <span
+class="math inline">\(x = (0)\)</span>, <span class="math inline">\(y =
+(1, 2)\)</span> i <span class="math inline">\(z = (1, 2, 2)\)</span> je
+<span class="math inline">\(\operatorname{DTW}(x, y) = 3\)</span>, <span
+class="math inline">\(\operatorname{DTW}(y, z) = 0\)</span> i <span
+class="math inline">\(\operatorname{DTW}(x, z) = 5\)</span>, pa je <span
+class="math display">\[\operatorname{DTW}(x, z) &gt;
+\operatorname{DTW}(x, y) + \operatorname{DTW}(y, z).\]</span></p></li>
+</ul>
+</section>
+<section id="sakoechiba-pojas" class="level2" data-number="5.5">
+<h2 data-number="5.5"><span class="header-section-number">5.5</span>
+Sakoe–Chiba pojas</h2>
+<p>U praksi se put savijanja često ograniči da ne ide predaleko od
+dijagonale, <span class="math inline">\(|i - j| \le w\)</span>, za
+odabrani <span class="math inline">\(w \ge |n - m|\)</span>. Ćelije
+izvan pojasa se ne računaju, pa za nizove jednake duljine složenost pada
+na <span class="math inline">\(O(nw)\)</span> umjesto <span
+class="math inline">\(O(n^2)\)</span>. Također se sprječava pretjerano
+savijanje, kod kojeg bi se jedan element uparivao s velikim dijelom
+drugog niza pa su rezultati zapravo realniji. Teorem i dokaz vrijede i
+tada, uz skup <span class="math inline">\(\mathcal{N}(i, j)\)</span>
+ograničen na ćelije unutar pojasa.</p>
+</section>
+</section>
+<section id="detexify" class="level1" data-number="6">
+<h1 data-number="6"><span class="header-section-number">6</span>
+Detexify</h1>
+<p>Kako zapravo Detexify radi? Kada mišem nacrtamo simbol za koji nas
+zanima LaTeX naredba, Detexify vrati popis LaTeX naredbi i pripadnih
+simbola poredanih od najsličnijeg do najmanje sličnog. Korisnik tada
+klikne na onaj simbol koji je htio. Na taj način je u ranim godinama
+svojeg postojanja skupljao bazu. Autor, Daniel Kirsch, sustav je opisao
+u svojem diplomskom radu iz 2010. Prva verzija Detexifyja iz
+2009. umjesto DTW-a koristila je vektor značajki i metodu <span
+class="math inline">\(k\)</span> najbližih susjeda.</p>
+<section id="ulaz" class="level2" data-number="6.1">
+<h2 data-number="6.1"><span class="header-section-number">6.1</span>
+Ulaz</h2>
+<p>Računalo dobiva poteze mišem (izlomljene linije).
+<strong>Potez</strong> je niz točaka od trenutka kad se pritisne miš do
+trenutka kad se pusti. Npr. simbol <span
+class="math inline">\(\Rightarrow{}\)</span> crtamo u 3 poteza. Crtež je
+niz poteza, a potez je niz trojki <span class="math inline">\((u, v,
+t)\)</span>, koordinate točke i vrijeme. Vrijeme služi samo da se
+posloži vremenski niz s koordinatama u točnom redoslijedu. Vremenski niz
+se šalje dalje na predobradu.</p>
+</section>
+<section id="predobrada" class="level2" data-number="6.2">
+<h2 data-number="6.2"><span class="header-section-number">6.2</span>
+Predobrada</h2>
+<p>Prije usporedbe crtež se dovodi u standardni oblik.</p>
+<ol>
+<li><p><strong>Uklanjanje duplikata</strong> Ako miš stoji na mjestu,
+preglednik bilježi istu točku više puta pa takve točke brišemo i
+ostavljamo jednu.</p></li>
+<li><p><strong>Normalizacija</strong> Crtež se pomiče i skalira tako da
+bude centriran i da stane u jedinični kvadrat <span
+class="math inline">\([0, 1] \times [0, 1]\)</span>, uz očuvanje omjera
+stranica. Time crtež postaje neovisan o položaju na platnu za crtanje i
+o veličini.</p></li>
+<li><p><strong>Izglađivanje</strong> Svaka točka poteza zamjenjuje se
+aritmetičkom sredinom sebe i svojih dviju susjednih točaka. Ako npr.
+ruka drhti prilikom crtanja, ti sitni cik-cak pomaci se uklanjaju, a
+oblik ostane isti.</p></li>
+<li><p><strong>Preuzorkovanje</strong> U pregledniku se točke bilježe u
+jednakim vremenskim intervalima pa gustoća i količina točaka ovise o
+brzini crtanja poteza. Mi želimo da su sve susjedne točke jednako
+prostorno udaljene. Postavlja se zadani broj točaka po potezu i pomoću
+linearne interpolacije računamo nove točke uz zadržavanje početne i
+završne točke poteza.</p></li>
+<li><p><strong>Dominantne točke</strong> Brišu se sve točke kojima se
+smjer mijenja za manje od <span class="math inline">\(15^\circ\)</span>
+u odnosu na susjednu točku.</p></li>
+<li><p><strong>Spajanje poteza</strong> Potezi se redom nadovezuju u
+jedan niz točaka kako bi se crtež mogao usporediti DTW-om kao jedan
+vremenski niz.</p></li>
+</ol>
+</section>
+<section id="pohlepni-dtw" class="level2" data-number="6.3">
+<h2 data-number="6.3"><span class="header-section-number">6.3</span>
+Pohlepni DTW</h2>
+<p>Detexify za mjeru različitosti koristi DTW algoritam ali pohlepnu
+verziju. Za lokalnu udaljenost <span class="math inline">\(d\)</span>
+koristi Manhattanovu udaljenost. U svakom koraku pogledaju se tri moguća
+kandidata za sljedeći par indeksa i uzme se onaj s najmanjom cijenom
+<span class="math inline">\(d\)</span>. Zbog toga ne moramo puniti
+cijelu tablicu za DTW i ne gradi se matrica cijena. Složenost ovakvog
+algoritma je <span class="math inline">\(O(n+m)\)</span> jer prolazi
+jednim putem kroz tablicu i taj put ima najviše <span
+class="math inline">\(n+m-1\)</span> ćelija. Može pogriješiti, ali je
+puno brži, a pogreške nisu prevelike. Rezultat se na kraju dijeli s
+duljinom puta jer bi inače dulji crteži imali uvijek veći zbroj.</p>
+</section>
+<section id="klasifikacija-1" class="level2" data-number="6.4">
+<h2 data-number="6.4"><span class="header-section-number">6.4</span>
+Klasifikacija</h2>
+<p>U Kirschovu radu klasifikator je metoda najbližeg susjeda. Novi crtež
+uspoređuje se sa svim primjerima iz baze, a simboli se rangiraju po
+udaljenosti svog najbližeg primjera. Kasnija implementacija za ocjenu
+simbola uzima prosjek udaljenosti dvaju najbližih primjera tog simbola,
+što smanjuje utjecaj pojedinog krivo nacrtanog primjera.</p>
+</section>
+</section>
+<section id="spektralna-analiza-zvuka" class="level1" data-number="7">
+<h1 data-number="7"><span class="header-section-number">7</span>
+Spektralna analiza zvuka</h1>
+<section id="zvuk-kao-vremenski-niz" class="level2" data-number="7.1">
+<h2 data-number="7.1"><span class="header-section-number">7.1</span>
+Zvuk kao vremenski niz</h2>
+<p>Mikrofon mjeri tlak zraka u jednakim vremenskim razmacima, <span
+class="math inline">\(f_s\)</span> puta u sekundi. Broj <span
+class="math inline">\(f_s\)</span> zove se <strong>frekvencija
+uzorkovanja</strong> koja za CD kvalitetu iznosi <span
+class="math inline">\(f_s = 44\,100\)</span> Hz. Zvučni zapis je tako
+vremenski niz uzoraka <span class="math inline">\(a = (a_0, a_1, a_2,
+\dots)\)</span> nad <span class="math inline">\(\mathbb{R}\)</span>,
+gdje je <span class="math inline">\(a_i\)</span> (uzorak) odstupanje
+tlaka zraka od normalnog u tom trenutku. Već desetak sekundi zvuka
+sadrži stotine tisuća uzoraka, a šum, glasnoća ili pomak u vremenu
+mijenjaju svaki od njih, pa izravna usporedba uzoraka nije korisna za
+Shazam.</p>
+</section>
+<section id="najjednostavniji-zvuk" class="level2" data-number="7.2">
+<h2 data-number="7.2"><span class="header-section-number">7.2</span>
+Najjednostavniji zvuk</h2>
+<p>Najjednostavniji zvuk je čisti ton koji možemo dobiti npr. zvučnom
+vilicom. Valni oblik čistog tona je sinusoida <span
+class="math display">\[a(t) = A \sin(2\pi f t + \varphi_0),\]</span>
+gdje je <span class="math inline">\(t\)</span> vrijeme u sekundama,
+<span class="math inline">\(A &gt; 0\)</span>
+<strong>amplituda</strong>, <span class="math inline">\(f\)</span>
+<strong>frekvencija</strong> u hercima, a <span
+class="math inline">\(\varphi_0\)</span> <strong>faza</strong>.
+Amplituda određuje glasnoću, frekvencija visinu tona (koji je ton), a
+faza samo pomiče sinusoidu u vremenu. Ton titra <span
+class="math inline">\(f\)</span> puta u sekundi, pa jedan titraj traje
+<span class="math inline">\(1/f\)</span> sekundi. Na primjer, ton A,
+prema kojem se ugađaju instrumenti, ima frekvenciju <span
+class="math inline">\(f = 440\)</span> Hz. Uzorkovanjem frekvencijom
+<span class="math inline">\(f_s\)</span> dobivamo niz <span
+class="math display">\[a_n = a\Bigl(\frac{n}{f_s}\Bigr), \qquad n = 0,
+1, 2, \dots\]</span> Pritom je <span class="math inline">\(a(t)\)</span>
+valni oblik (funkcija vremena), a <span
+class="math inline">\(a_n\)</span> njegove vrijednosti u trenucima
+mjerenja.</p>
+</section>
+<section id="pravi-zvuk" class="level2" data-number="7.3">
+<h2 data-number="7.3"><span class="header-section-number">7.3</span>
+Pravi zvuk</h2>
+<p>U stvarnosti većina zvukova nisu čisti tonovi pa čak ni oni na
+instrumentima. Pravi zvukovi nisu čiste sinusoide kao za čiste tonove
+ali vrijedi sljedeće: Svaki zvuk može se zapisati kao zbroj sinusoida
+različitih frekvencija i amplituda <span class="math display">\[a(t) =
+\sum_{q=1}^{Q} A_q \sin(2\pi f_q t + \varphi_q).\]</span> To je ideja
+francuskog matematičara Josepha Fouriera.</p>
+<p>Na primjer, ton iste visine odsviran na gitari i na klaviru ima istu
+osnovnu frekvenciju <span class="math inline">\(f_1\)</span>, ali uz nju
+sadrži i slabije tonove na višekratnicima frekvencije <span
+class="math inline">\(f_1\)</span> (<span class="math inline">\(2f_1,
+3f_1, \dots\)</span>), tzv. <strong>alikvotne tonove</strong>. Upravo
+različite amplitude tih tonova čine boju zvuka po kojoj razlikujemo
+instrumente.</p>
+<div class="definicija">
+<p><strong>Definicija 6</strong>. <strong>Spektar</strong> je skup
+uređenih parova frekvencija i pripadnih amplituda koje se pojavljuju u
+zvuku. Za zvuk s valnim oblikom <span class="math inline">\(a(t) =
+\sum_{q=1}^{Q} A_q \sin(2\pi f_q t + \varphi_q)\)</span> spektar je skup
+<span class="math display">\[\{(f_q,A_q)\}_{q=1}^{Q}.\]</span></p>
+</div>
+<p>Ako imamo valni oblik zvuka i želimo znati ima li u njemu frekvencije
+<span class="math inline">\(f\)</span>, ideja je da ga pretvorimo u
+spektar pa će nam biti lakše pronaći traženu frekvenciju. Postupak koji
+valni oblik pretvara u spektar zove se <strong>Fourierova
+transformacija</strong>.</p>
+</section>
+<section id="fourierova-transformacija" class="level2"
+data-number="7.4">
+<h2 data-number="7.4"><span class="header-section-number">7.4</span>
+Fourierova transformacija</h2>
+<p>Kako provjeriti sadrži li zvuk neku frekvenciju? Pretpostavimo da
+promatramo prozor od <span class="math inline">\(M\)</span> uzoraka
+<span class="math inline">\(a_0, \dots, a_{M-1}\)</span> nekog zvuka i
+želimo znati koliko je u njemu zastupljena frekvencija koja na tom
+prozoru napravi točno <span class="math inline">\(k\)</span> titraja.
+Signal uspoređujemo s <strong>probnom sinusoidom</strong> te
+frekvencije, uzorkovanom u istim trenucima, <span
+class="math display">\[s_n = \sin\Bigl(\frac{2\pi k n}{M}\Bigr), \qquad
+n = 0, \dots, M-1,\]</span> tako da uzorke signala i probe pomnožimo na
+istim mjestima i umnoške zbrojimo <span
+class="math display">\[\sum_{n=0}^{M-1} a_n\, s_n .\]</span> To je
+skalarni umnožak vektora <span class="math inline">\((a_0, \dots,
+a_{M-1})\)</span> i <span class="math inline">\((s_0, \dots,
+s_{M-1})\)</span>. Ako signal titra istim ritmom kao probna sinusoida,
+oba su istodobno pozitivna ili istodobno negativna, umnošci su većinom
+pozitivni i zbroj je velik. Ako signal ne sadrži tu frekvenciju,
+pozitivni i negativni umnošci se poništavaju i zbroj je blizu nule.</p>
+<div class="primjer">
+<p><strong>Primjer 1</strong>. Neka je <span class="math inline">\(M =
+8\)</span> i <span class="math inline">\(a = (0, 1, 0, -1, 0, 1, 0,
+-1)\)</span>, signal koji na prozoru napravi dva titraja. Proba s <span
+class="math inline">\(k = 2\)</span> jednaka je samom signalu, pa je
+zbroj umnožaka <span class="math inline">\(0 + 1 + 0 + 1 + 0 + 1 + 0 + 1
+= 4\)</span>. Za probu s <span class="math inline">\(k = 1\)</span>
+umnošci su redom <span class="math inline">\(0\)</span>, <span
+class="math inline">\(\tfrac{\sqrt{2}}{2}\)</span>, <span
+class="math inline">\(0\)</span>, <span
+class="math inline">\(-\tfrac{\sqrt{2}}{2}\)</span>, <span
+class="math inline">\(0\)</span>, <span
+class="math inline">\(-\tfrac{\sqrt{2}}{2}\)</span>, <span
+class="math inline">\(0\)</span>, <span
+class="math inline">\(\tfrac{\sqrt{2}}{2}\)</span>, a njihov je zbroj
+<span class="math inline">\(0\)</span>. Proba je tako pronašla
+frekvenciju s dva titraja i ustanovila da frekvencije s jednim titrajem
+u signalu nema.</p>
+</div>
+<p>Jedna proba ipak nije dovoljna: signal pomaknut za četvrtinu titraja
+dao bi uz sinusnu probu zbroj <span class="math inline">\(0\)</span>,
+iako frekvencija jest prisutna. Zato se svaka frekvencija provjerava i
+sinusom i kosinusom, a obje se probe zapisuju na sljedeći način <span
+class="math display">\[e^{-2\pi \mathrm{i} kn/M} = \cos\frac{2\pi kn}{M}
+- \mathrm{i}\sin\frac{2\pi kn}{M}.\]</span> Tako dobivamo
+<strong>diskretnu Fourierovu transformaciju</strong> (DFT): <span
+class="math display">\[\hat{a}_k = \sum_{n=0}^{M-1} a_n\, e^{-2\pi
+\mathrm{i}\, k n / M},
+  \qquad k = 0, 1, \dots, M-1.\]</span> Koeficijent <span
+class="math inline">\(\hat{a}_k\)</span> odgovara frekvenciji <span
+class="math inline">\(k f_s / M\)</span> Hz, a njegova apsolutna
+vrijednost <span class="math inline">\(|\hat{a}_k|\)</span> mjeri koliko
+je ta frekvencija jaka. Za sinusoidu amplitude <span
+class="math inline">\(A\)</span> koja na prozoru napravi točno <span
+class="math inline">\(k\)</span> titraja vrijedi <span
+class="math inline">\(|\hat a_k| = MA/2\)</span>, pa je <span
+class="math inline">\(|\hat a_k|\)</span> proporcionalan amplitudi. Ona
+ne ovisi o fazi, pa mali pomak signala u vremenu ne mijenja <span
+class="math inline">\(|\hat{a}_k|\)</span>. Skup uređenih parova
+frekvencije i pripadne jačine <span
+class="math inline">\(|\hat{a}_k|\)</span> je spektar po definiciji.</p>
+<p>Složenost DFT-a je <span class="math inline">\(O(M^2)\)</span>. FFT
+(Brza Fourierova transformacija) računa istu stvar u <span
+class="math inline">\(O(M\log M)\)</span>.</p>
+</section>
+<section id="spektrogram" class="level2" data-number="7.5">
+<h2 data-number="7.5"><span class="header-section-number">7.5</span>
+Spektrogram</h2>
+<p>Kada napravimo DFT na cijelom zvučnom zapisu dobijemo odgovor na
+pitanje koje su frekvencije prisutne i koliko, ali ne i kada. Zato se
+zvuk izreže na kratke komadiće koje zovemo prozori od po <span
+class="math inline">\(M\)</span> uzoraka te računamo DFT ili FFT na
+svakom prozoru zasebno. Rezultat je <strong>spektrogram</strong> <span
+class="math display">\[S(t, k) = \bigl| \hat{a}^{(t)}_k \bigr|,\]</span>
+gdje je <span class="math inline">\(\hat{a}^{(t)}_k\)</span> <span
+class="math inline">\(k\)</span>-ti koeficijent DFT-a <span
+class="math inline">\(t\)</span>-tog prozora. Spektrogram je matrica u
+kojoj redak odgovara frekvenciji, a stupac vremenu, slično notnom
+zapisu. Duljina prozora je kompromis: kraći prozor daje bolju vremensku,
+a dulji bolju frekvencijsku razlučivost. Ovaj postupak se zove
+<strong>kratkotrajna Fourierova transformacija.</strong></p>
+<figure>
+<img src="slike/spektrogram_matrica.png" style="width:80.0%" />
+<figcaption>Pojednostavljeni prikaz spektrograma: element u retku
+frekvencije i stupcu prozora <span class="math inline">\(t\)</span> je
+jačina te frekvencije u tom prozoru. Zaokruženi su vrhovi, elementi veći
+od svih susjednih.</figcaption>
+</figure>
+<p>Elemente spektrograma veće od svih susjednih elemenata, tj. lokalne
+maksimume, zovemo <strong>vrhovima</strong>. Shazam iz cijelog
+spektrograma zadržava samo vrhove, a sve ostalo odbacuje. Ostaje mu
+nekoliko točaka po sekundi, svaka zadana parom (vrijeme,
+frekvencija).</p>
+<p>U Pythonu biblioteka SciPy ima funkciju
+<code>scipy.signal.spectrogram</code> kojoj dajemo niz uzoraka,
+frekvenciju uzorkovanja i duljinu prozora, a ona vrati frekvencije,
+vremena i tablicu jačina. Koristi FFT.</p>
+</section>
+</section>
+<section id="shazam" class="level1" data-number="8">
+<h1 data-number="8"><span class="header-section-number">8</span>
+Shazam</h1>
+<p>Shazam ima težak zadatak. Dobije kratku snimku koju je netko snimio
+mobitelom i često u buci. Još dodatno taj zvuk prolazi kroz kompresiju
+mobilne mreže, koja ga dodatno kvari. Na kraju mora u svojoj ogromnoj
+bazi od preko milijun pjesama naći onu koja u sebi sadrži dio pjesme
+koja je negdje u tom zvuku. Kako to radi?</p>
+<p>Prvo iz snimke izračuna spektrogram. Zatim traži vrhove u
+spektrogramu na sljedeći način: ćelija je vrh ako je njezina jačina veća
+od jačina ćelija koje je okružuju (gore, dolje, lijevo, desno i
+dijagonalno u svim smjerovima) i vrhovi se biraju tako da budu otprilike
+jednako raspoređeni kroz cijeli zapis. Jačina vrhova se zatim odbacuje i
+ostaju samo njihovi položaji, parovi <span class="math inline">\((t,
+f)\)</span> vremena i frekvencije. Takav skup točaka autor Shazama,
+Avery Wang, naziva <strong>konstelacijskom mapom</strong> jer podsjeća
+na zviježđe. Položaji jakih vrhova ostaju isti i kad je snimka tiša,
+bučnija ili izobličena, pa je ovaj prikaz otporan upravo na smetnje koje
+kvare izravnu usporedbu uzoraka.</p>
+<p>Sada tražimo <strong>otiske</strong>. Za svaki vrh (zovemo ga sidro)
+uzmemo svaki vrh koji je u nekom kratkom vremenskom razdoblju kasnije od
+sidra i za svaki takav par zapišemo trojku <span
+class="math inline">\((f_1,f_2,\Delta t)\)</span>, gdje je <span
+class="math inline">\(f_1\)</span> frekvencija sidra, <span
+class="math inline">\(f_2\)</span> frekvencija vrha iza sidra, a <span
+class="math inline">\(\Delta t=t_2-t_1\)</span>. Takve trojke nazivamo
+otisci. Sa svakim otiskom spremi se još i <span
+class="math inline">\(t_1\)</span>, vrijeme sidra. Za svaki zapis u bazi
+radi se isti postupak i svi otisci se spremaju u jedan niz sortiran po
+vrijednosti otiska (vrijednost dobijemo kombinatornim hashiranjem). Tako
+je lako tražiti zadani otisak pomoću binarnog pretraživanja. Parovi se
+koriste jer je pojedinačna frekvencija jedna od otprilike tisuću mogućih
+vrijednosti, pa se pojavljuje u gotovo svakoj pjesmi, dok je par vrhova
+s vremenskim razmakom puno specifičniji za pjesmu. U otisak ulazi
+razlika <span class="math inline">\(\Delta t\)</span>, a ne apsolutno
+vrijeme jer ona ne ovisi o tome kada je snimanje počelo.</p>
+<p>Imamo snimku <span class="math inline">\(x\)</span>. Svaki otisak
+snimke traži se u indeksu, a za svaki pogodak u pjesmi u bazi <span
+class="math inline">\(y\)</span> računa se razlika vremena sidara <span
+class="math inline">\(\delta = t_1^{(y)} - t_1^{(x)}\)</span>. Ako je
+snimka stvarno isječak pjesme <span class="math inline">\(y\)</span>
+koji počinje u trenutku <span class="math inline">\(\delta^*\)</span>
+pjesme, svi pravi pogoci imaju isti pomak <span
+class="math inline">\(\delta = \delta^*\)</span>, dok su slučajni pogoci
+raspršeni po različitim pomacima. Zato se za svaku pjesmu u bazi gdje
+smo našli pogodak brojimo koliko puta se pojavljuje isti <span
+class="math inline">\(\delta\)</span>. Ocjena pjesme je najveći broj
+ponavljanja istog <span class="math inline">\(\delta\)</span>. Tražena
+pjesma je pjesma s najvećom ocjenom i pripadni <span
+class="math inline">\(\delta^*\)</span> određuje i gdje se u pjesmi
+snimka nalazi.</p>
+</section>
+<section id="što-im-je-zajedničko" class="level1" data-number="9">
+<h1 data-number="9"><span class="header-section-number">9</span> Što im
+je zajedničko?</h1>
+<p>Detexify i Shazam rješavaju sasvim različite probleme, a ipak u
+suštini rade na isti način: ulaz pretvaraju u reprezentaciju koja
+odgovara problemu, uspoređuju je s bazom poznatih primjera i odabiru
+najsličniji. Tablica prikazuje kako svaki od njih ostvaruje pojedine
+korake.</p>
+<table>
+<caption>Usporedba Detexifyja i Shazama.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Detexify</th>
+<th style="text-align: left;">Shazam</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">sirovi ulaz</td>
+<td style="text-align: left;">točke poteza</td>
+<td style="text-align: left;">uzorci zvuka</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">reprezentacija</td>
+<td style="text-align: left;">predobrađeni niz točaka</td>
+<td style="text-align: left;">skup otisaka <span
+class="math inline">\((f_1, f_2, \Delta t)\)</span></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">neovisnost o</td>
+<td style="text-align: left;">položaju, veličini, brzini</td>
+<td style="text-align: left;">glasnoći, šumu, početku snimanja</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">baza</td>
+<td style="text-align: left;">crteži kojima je već pridružen simbol</td>
+<td style="text-align: left;">otisci svih pjesama iz baze</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">usporedba</td>
+<td style="text-align: left;">DTW</td>
+<td style="text-align: left;">pogoci s istim pomakom <span
+class="math inline">\(\delta\)</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">treniranje modela</td>
+<td style="text-align: left;">ne</td>
+<td style="text-align: left;">ne</td>
+</tr>
+</tbody>
+</table>
+<p>Razlika je u tome što Detexify klasificira, jer za svaki simbol ima
+mnogo primjera, dok Shazam pretražuje, jer je svaki zapis zasebna klasa
+s jednim primjerom. No metoda najbližeg susjeda s jednim primjerom po
+klasi upravo je pretraživanje najsličnijeg primjera, pa je riječ o istoj
+ideji, <strong>pretraživanju po primjeru</strong>.</p>
+<p>Također svaki od sustava rješava jednu od dviju slabosti metode
+najbližeg susjeda. Detexify rješava problem mjere različitosti: za
+vremenske nizove uvodi DTW, koji dopušta vremensko savijanje i usporedbu
+nizova različitih duljina. Shazam rješava problem brzine: umjesto
+usporedbe sa svakim od milijun zapisa, otiske pronalazi po vrijednostima
+otisaka. Isti principi nalaze se i iza drugih sličnih servisa. Sustavi
+za prepoznavanje pjesme pjevušenjem pretvaraju pjevanje u melodijsku
+krivulju i uspoređuju je s melodijama u bazi. Kako tempo pjevanja nije
+isti kao u snimci, Shazamovi otisci tu ne pomažu, pa se koristi mjera
+koja savija vrijeme, poput DTW-a.</p>
+<p>Oba sustava omogućili su algoritamski rezultati, a ne velika
+računalna snaga kao kod velikih jezičnih modela. Detexify, Shazam i
+slični servisi imaju pažljivo osmišljen prikaz podataka i klasificiraju
+te podatke tako da u svojim bazama traže najsličniji poznati primjer.
+Pri svemu tome nema nikakvog učenja modela. U tom smislu možemo reći da
+su takvi servisi „umjetna inteligencija prije umjetne inteligencije” jer
+umjesto velikih količina podataka i ogromne računalne snage, sav posao
+obavlja matematika.</p>
+</section>
+<section id="upotreba-alata-umjetne-inteligencije" class="level1"
+data-number="10">
+<h1 data-number="10"><span class="header-section-number">10</span>
+Upotreba alata umjetne inteligencije</h1>
+<p>Pri izradi ovog rada korišten je alat umjetne inteligencije Claude
+(Anthropic). Alat je korišten za: pomoć pri shvaćanju gradiva,
+strukturiranje rada, pomoć pri pronalasku literature, pomoć pri pisanju
+koda, izradu slika na web stranici i prezentaciji, pomoć kod prijevoda
+primarnog izvora koji je na njemačkom, provjeru pravopisa te pomoć pri
+izradi web stranice i prezentacije.</p>
+</section>
+<section id="literatura" class="level1 unnumbered">
+<h1 class="unnumbered">Literatura</h1>
+<ul>
+<li><p>A. L.-C. Wang: <em>An Industrial-Strength Audio Search
+Algorithm</em>, Proceedings of ISMIR, 2003.</p></li>
+<li><p>D. Kirsch: <em>Detexify: Erkennung handgemalter
+LaTeX-Symbole</em>, diplomski rad, Westfälische Wilhelms-Universität
+Münster, 2010 (na njemačkom). <a href="http://danielkirs.ch/thesis.pdf"
+class="uri">http://danielkirs.ch/thesis.pdf</a></p></li>
+<li><p>H. Sakoe, S. Chiba: <em>Dynamic programming algorithm
+optimization for spoken word recognition</em>, IEEE Transactions on
+Acoustics, Speech, and Signal Processing 26 (1978), 43–49.</p></li>
+<li><p>M. Thoma: <em>On-line Recognition of Handwritten Mathematical
+Symbols</em>, završni rad, Karlsruhe Institute of Technology, 2014. <a
+href="https://arxiv.org/abs/1511.09030"
+class="uri">https://arxiv.org/abs/1511.09030</a></p></li>
+<li><p>D. Kirsch: izvorni kod Detexifyja, <a
+href="https://github.com/kirel/detexify"
+class="uri">https://github.com/kirel/detexify</a></p></li>
+<li><p>D. Kirsch: opis rada Detexifyja, <a
+href="https://gist.github.com/kirel/149896"
+class="uri">https://gist.github.com/kirel/149896</a></p></li>
+<li><p>J. W. Cooley, J. W. Tukey: <em>An algorithm for the machine
+calculation of complex Fourier series</em>, Mathematics of Computation
+19 (1965), 297–301.</p></li>
+</ul>
+</section>
+</main>
+</div>
+<script>
+(function(){
+  var veze={};document.querySelectorAll('nav#TOC > ul > li > a').forEach(function(a){veze[a.getAttribute('href').slice(1)]=a;});
+  var odjeljci=document.querySelectorAll('main > section');
+  if(!('IntersectionObserver' in window))return;
+  var obs=new IntersectionObserver(function(unosi){unosi.forEach(function(u){
+    if(u.isIntersecting){var a=veze[u.target.id];if(!a)return;
+      Object.values(veze).forEach(function(x){x.classList.remove('aktivno');});a.classList.add('aktivno');}
+  });},{rootMargin:'-20% 0px -70% 0px'});
+  odjeljci.forEach(function(s){obs.observe(s);});
+})();
+</script>
+</body>
+</html>
